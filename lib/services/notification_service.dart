@@ -3,10 +3,10 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest_all.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 
-import '../models/subscription.dart';
+import '../models/subscription_model.dart';
 
 /// Encapsula `flutter_local_notifications` com gate `kIsWeb`
-/// para não quebrar a execução no navegador.
+/// para não quebrar a execução no navegador / GitHub Pages.
 class NotificationService {
   NotificationService._();
   static final NotificationService instance = NotificationService._();
@@ -15,6 +15,7 @@ class NotificationService {
       FlutterLocalNotificationsPlugin();
 
   bool _initialized = false;
+
   bool get isSupported =>
       !kIsWeb &&
       (defaultTargetPlatform == TargetPlatform.android ||
@@ -59,14 +60,10 @@ class NotificationService {
 
     await cancelForSubscription(sub.id);
 
-    final daysBefore = sub.reminderDays;
-    final due = DateTime(
-      sub.nextBillingDate.year,
-      sub.nextBillingDate.month,
-      sub.nextBillingDate.day,
-      9,
-    );
-    final when = due.subtract(Duration(days: daysBefore));
+    final daysBefore = sub.alertDays;
+    final due = sub.nextBillingDate;
+    final when = DateTime(due.year, due.month, due.day, 9)
+        .subtract(Duration(days: daysBefore));
     if (when.isBefore(DateTime.now())) return;
 
     final tzWhen = tz.TZDateTime.from(when, tz.local);
@@ -75,7 +72,7 @@ class NotificationService {
     const androidDetails = AndroidNotificationDetails(
       'radar_reminders',
       'Lembretes de Assinaturas',
-      channelDescription: 'Alertas de trials e cobranças próximas',
+      channelDescription: 'Alertas de cobranças próximas',
       importance: Importance.high,
       priority: Priority.high,
     );
@@ -83,18 +80,11 @@ class NotificationService {
     const details =
         NotificationDetails(android: androidDetails, iOS: iosDetails);
 
-    final title = sub.isTrial
-        ? 'Trial terminando: ${sub.name}'
-        : 'Cobrança próxima: ${sub.name}';
-    final body = sub.isTrial
-        ? 'Seu teste grátis termina em breve. Cancele se não quiser ser cobrado.'
-        : 'Renovação em breve. Valor: ${sub.amount.toStringAsFixed(2)}.';
-
     try {
       await _plugin.zonedSchedule(
         id,
-        title,
-        body,
+        'Cobrança próxima: ${sub.name}',
+        'Renovação em breve. Valor: R\$ ${sub.amount.toStringAsFixed(2)}.',
         tzWhen,
         details,
         androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
@@ -116,6 +106,23 @@ class NotificationService {
     for (final sub in items.where((s) => s.isActive)) {
       await scheduleForSubscription(sub);
     }
+  }
+
+  /// Dispara verificação imediata das cobranças dos próximos [days] dias.
+  Future<List<Subscription>> checkUpcoming(
+    List<Subscription> items, {
+    int days = 7,
+  }) async {
+    final upcoming =
+        items.where((s) => s.isActive && s.isDueWithinDays(days)).toList()
+          ..sort((a, b) => a.daysUntilBilling().compareTo(b.daysUntilBilling()));
+
+    if (_initialized) {
+      for (final sub in upcoming) {
+        await scheduleForSubscription(sub);
+      }
+    }
+    return upcoming;
   }
 
   int _notificationId(String subscriptionId) {

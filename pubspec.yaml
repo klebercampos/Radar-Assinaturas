@@ -12,10 +12,8 @@ dependencies:
   flutter_localizations:
     sdk: flutter
   cupertino_icons: ^1.0.8
-  cupertino_ui: ^1.1.7
-  material_ui: ^1.11.1
   shared_preferences: ^2.3.3
-  intl: ^0.20.2
+  intl: any
   uuid: ^4.5.1
   flutter_local_notifications: ^18.0.1
   timezone: ^0.10.0
